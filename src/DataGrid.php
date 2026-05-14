@@ -382,10 +382,29 @@ class DataGrid extends Control
     protected bool $naja_cache = true;
 
 
-	public function __construct(?IContainer $parent = null, ?string $name = null)
+
+
+	/**
+	 * @var string
+	 * Should be used to differentiate between AHAs.
+	 * <br>
+	 * For example, "examiner_has_event" and "referee_has_event"
+	 * are basically using the same datagrid for event registration.
+	 * Settings for this datagrid will be shared, if prefix is not used.
+	 */
+	protected string $sessionPrefix = "";
+	// TODO: Rework session keys.
+	// In issue for #17117 '_grid_hidden_columns', '_grid_hidden_columns_manipulated' are shared.
+
+	public function __construct(?IContainer $parent = null, ?string $name = null, ?string $sessionPrefix = null)
 	{
 		if ($parent !== null) {
 			$parent->addComponent($this, $name);
+		}
+
+		if ($sessionPrefix)
+		{
+			$this->sessionPrefix = $sessionPrefix;
 		}
 
 		/**
@@ -1946,8 +1965,8 @@ class DataGrid extends Control
 				'_grid_page',
 				'_grid_has_sorted',
 				'_grid_has_filtered',
-				'_grid_hidden_columns',
-				'_grid_hidden_columns_manipulated',
+				$this->sessionPrefix . '_grid_hidden_columns',
+				$this->sessionPrefix . '_grid_hidden_columns_manipulated',
 			];
 
 			if (!in_array($key, $other_session_keys, true)) {
@@ -2265,8 +2284,8 @@ class DataGrid extends Control
 					'_grid_page',
 					'_grid_has_filtered',
 					'_grid_has_sorted',
-					'_grid_hidden_columns',
-					'_grid_hidden_columns_manipulated',
+					$this->sessionPrefix . '_grid_hidden_columns',
+					$this->sessionPrefix . '_grid_hidden_columns_manipulated',
 				], true)
 			) {
 				$this->deleteSessionData((string) $key);
@@ -2556,8 +2575,8 @@ class DataGrid extends Control
 
 	public function handleShowAllColumns(): void
 	{
-		$this->deleteSessionData('_grid_hidden_columns');
-		$this->saveSessionData('_grid_hidden_columns_manipulated', true);
+		$this->deleteSessionData($this->sessionPrefix . '_grid_hidden_columns');
+		$this->saveSessionData($this->sessionPrefix . '_grid_hidden_columns_manipulated', true);
 
 		$this->redrawControl();
 		$this->onRedraw();
@@ -2566,8 +2585,8 @@ class DataGrid extends Control
 
 	public function handleShowDefaultColumns(): void
 	{
-		$this->deleteSessionData('_grid_hidden_columns');
-		$this->saveSessionData('_grid_hidden_columns_manipulated', false);
+		$this->deleteSessionData($this->sessionPrefix . '_grid_hidden_columns');
+		$this->saveSessionData($this->sessionPrefix . '_grid_hidden_columns_manipulated', false);
 
 		$this->redrawControl();
 		$this->onRedraw();
@@ -2576,7 +2595,7 @@ class DataGrid extends Control
 
 	public function handleShowColumn(string $column): void
 	{
-		$columns = $this->getSessionData('_grid_hidden_columns');
+		$columns = $this->getSessionData($this->sessionPrefix . '_grid_hidden_columns');
 
 		if ($columns !== []) {
 			$pos = array_search($column, $columns, true);
@@ -2586,8 +2605,8 @@ class DataGrid extends Control
 			}
 		}
 
-		$this->saveSessionData('_grid_hidden_columns', $columns);
-		$this->saveSessionData('_grid_hidden_columns_manipulated', true);
+		$this->saveSessionData($this->sessionPrefix . '_grid_hidden_columns', $columns);
+		$this->saveSessionData($this->sessionPrefix . '_grid_hidden_columns_manipulated', true);
 
 		$this->redrawControl();
         $this->getPresenter()->payload->postGet = true;
@@ -2601,7 +2620,7 @@ class DataGrid extends Control
 		/**
 		 * Store info about hiding a column to session
 		 */
-		$columns = $this->getSessionData('_grid_hidden_columns');
+		$columns = $this->getSessionData($this->sessionPrefix . '_grid_hidden_columns');
 
 		if ($columns === [] || $columns === null) {
 			$columns = [$column];
@@ -2609,8 +2628,8 @@ class DataGrid extends Control
 			array_push($columns, $column);
 		}
 
-		$this->saveSessionData('_grid_hidden_columns', $columns);
-		$this->saveSessionData('_grid_hidden_columns_manipulated', true);
+		$this->saveSessionData($this->sessionPrefix . '_grid_hidden_columns', $columns);
+		$this->saveSessionData($this->sessionPrefix . '_grid_hidden_columns_manipulated', true);
 
 		$this->redrawControl();
         $this->getPresenter()->payload->postGet = true;
@@ -2626,7 +2645,7 @@ class DataGrid extends Control
 		/**
 		 * Store info about hiding a column to session
 		 */
-		$sessionHiddenColumns = $this->getSessionData('_grid_hidden_columns');
+		$sessionHiddenColumns = $this->getSessionData($this->sessionPrefix . '_grid_hidden_columns');
 
 		foreach ($columns as $column => $params){
 			foreach ($params as $param){
@@ -2645,8 +2664,8 @@ class DataGrid extends Control
 			}
 		}
 
-		$this->saveSessionData('_grid_hidden_columns', $sessionHiddenColumns);
-		$this->saveSessionData('_grid_hidden_columns_manipulated', true);
+		$this->saveSessionData($this->sessionPrefix . '_grid_hidden_columns', $sessionHiddenColumns);
+		$this->saveSessionData($this->sessionPrefix . '_grid_hidden_columns_manipulated', true);
 
 		$this->redrawControl();
         $this->getPresenter()->payload->postGet = true;
@@ -2929,7 +2948,12 @@ class DataGrid extends Control
 			return ($getValue)();
 		}
 
-		if ($this->rememberHideableColumnsState && in_array($key, self::HIDEABLE_COLUMNS_SESSION_KEYS, true)) {
+		if ($this->rememberHideableColumnsState && in_array($key,
+				[
+					$this->sessionPrefix . '_grid_hidden_columns',
+					$this->sessionPrefix . '_grid_hidden_columns_manipulated'
+				]
+				, true)) {
 			return ($getValue)();
 		}
 
@@ -2946,7 +2970,13 @@ class DataGrid extends Control
 	{
 		if ($this->rememberState) {
 			$this->gridSession[$key] = $value;
-		} elseif ($this->rememberHideableColumnsState && in_array($key, self::HIDEABLE_COLUMNS_SESSION_KEYS, true)) {
+		}
+		elseif ($this->rememberHideableColumnsState && in_array($key,
+				[
+					$this->sessionPrefix . '_grid_hidden_columns',
+					$this->sessionPrefix . '_grid_hidden_columns_manipulated'
+				]
+				, true)) {
 			$this->gridSession[$key] = $value;
 		}
 	}
@@ -3362,7 +3392,7 @@ class DataGrid extends Control
 		try {
 			$this->getParentComponent();
 
-			if (! (bool) $this->getSessionData('_grid_hidden_columns_manipulated', false)) {
+			if (! (bool) $this->getSessionData($this->sessionPrefix . '_grid_hidden_columns_manipulated', false)) {
 				$columns_to_hide = [];
 
 				foreach ($this->columns as $key => $column) {
@@ -3372,12 +3402,12 @@ class DataGrid extends Control
 				}
 
 				if ($columns_to_hide !== []) {
-					$this->saveSessionData('_grid_hidden_columns', $columns_to_hide);
-					$this->saveSessionData('_grid_hidden_columns_manipulated', true);
+					$this->saveSessionData($this->sessionPrefix . '_grid_hidden_columns', $columns_to_hide);
+					$this->saveSessionData($this->sessionPrefix . '_grid_hidden_columns_manipulated', true);
 				}
 			}
 
-			$hidden_columns = $this->getSessionData('_grid_hidden_columns', []);
+			$hidden_columns = $this->getSessionData($this->sessionPrefix . '_grid_hidden_columns', []);
 
 			foreach ($hidden_columns as $column) {
 				if (isset($this->columns[$column])) {
